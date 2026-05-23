@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VINTAGE BOOTH</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: #2d3a2e;
+    background-image: radial-gradient(ellipse at 20% 20%, rgba(74,103,65,0.4) 0%, transparent 50%), radial-gradient(ellipse at 80% 80%, rgba(45,58,46,0.6) 0%, transparent 50%);
+    font-family: 'Noto Sans KR', sans-serif;
+    color: #f5f0e8;
+    overflow-x: hidden;
+  }
+  button { outline: none; }
+
+  .header {
+    text-align: center;
+    padding: 28px 20px 12px;
+  }
+  .logo {
+    font-family: serif;
+    font-size: clamp(24px, 5vw, 42px);
+    letter-spacing: 6px;
+    color: #b8d4a8;
+    text-shadow: 2px 2px 0 #2d3a2e, 0 0 30px rgba(184,212,168,0.3);
+  }
+
+  .main-layout {
+    display: flex;
+    gap: 24px;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 16px 16px 40px;
+    align-items: flex-start;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  /* ── Camera panel ── */
+  .camera-panel { flex: 0 0 auto; width: min(440px, 100%); }
+
+  .camera-frame {
+    background: #4a6741;
+    border: 3px solid #7a9e6e;
+    border-radius: 4px;
+    padding: 14px;
+    box-shadow: 0 0 0 1px #2d3a2e, inset 0 0 20px rgba(0,0,0,0.3), 0 8px 32px rgba(0,0,0,0.5);
+    position: relative;
+  }
+  .camera-frame::before {
+    content: 'VINTAGE BOOTH';
+    position: absolute;
+    top: -12px; left: 50%; transform: translateX(-50%);
+    background: #4a6741;
+    border: 1px solid #7a9e6e;
+    padding: 2px 12px;
+    font-family: serif;
+    font-size: 10px;
+    color: #b8d4a8;
+    letter-spacing: 3px;
+    white-space: nowrap;
+  }
+  .corner { position: absolute; width: 16px; height: 16px; }
+  .corner-tl { top:6px; left:6px; border-top: 2px solid #b8d4a8; border-left: 2px solid #b8d4a8; }
+  .corner-tr { top:6px; right:6px; border-top: 2px solid #b8d4a8; border-right: 2px solid #b8d4a8; }
+  .corner-bl { bottom:6px; left:6px; border-bottom: 2px solid #b8d4a8; border-left: 2px solid #b8d4a8; }
+  .corner-br { bottom:6px; right:6px; border-bottom: 2px solid #b8d4a8; border-right: 2px solid #b8d4a8; }
+
+  /* Viewfinder */
+  .viewfinder {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    background: #000;
+    overflow: hidden;
+    border: 2px solid #2d3a2e;
+  }
+  #videoEl {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    opacity: 0;
+  }
+  #liveCanvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: none;
+  }
+  .scanlines {
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.06) 3px, rgba(0,0,0,0.06) 4px);
+    pointer-events: none;
+    z-index: 3;
+  }
+  .vignette-overlay {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* Shot dots */
+  .shot-dots {
+    position: absolute; top: 10px; right: 10px;
+    display: flex; gap: 6px; z-index: 5;
+  }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.4);
+    background: rgba(255,255,255,0.2);
+    transition: all 0.3s;
+  }
+  .dot.active { background: white; box-shadow: 0 0 10px white; animation: blink 0.5s infinite; }
+  .dot.done { background: #b8d4a8; box-shadow: 0 0 8px #b8d4a8; }
+
+  /* REC badge */
+  .rec-badge {
+    position: absolute; top: 10px; left: 10px;
+    display: none; align-items: center; gap: 5px;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,80,80,0.6);
+    border-radius: 2px;
+    padding: 3px 8px;
+    font-family: serif; font-size: 10px;
+    color: #ff6060; letter-spacing: 2px; z-index: 5;
+  }
+  .rec-badge.active { display: flex; }
+  .rec-dot { width:6px; height:6px; border-radius:50%; background:#ff4040; animation: recPulse 1s infinite; }
+
+  /* Countdown */
+  .countdown-overlay {
+    position: absolute; inset: 0;
+    display: none; align-items: center; justify-content: center;
+    z-index: 10;
+  }
+  .countdown-overlay.visible { display: flex; }
+  .countdown-num {
+    font-family: serif; font-size: 100px;
+    color: white;
+    text-shadow: 0 0 40px rgba(255,255,255,0.8);
+    animation: pulse 0.9s ease-in-out forwards;
+  }
+
+  /* Flash */
+  .flash-overlay {
+    position: absolute; inset: 0;
+    background: white; opacity: 0;
+    pointer-events: none; z-index: 20;
+    transition: opacity 0.05s;
+  }
+  .flash-overlay.active { opacity: 0.9; }
+
+  /* Permission screen */
+  .perm-screen {
+    position: absolute; inset: 0;
+    background: #0a120a;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px; z-index: 50;
+  }
+  .perm-icon { font-size: 48px; filter: grayscale(1) opacity(0.5); }
+  .perm-title { font-family: serif; font-size: 14px; color: #7a9e6e; letter-spacing: 2px; text-align: center; padding: 0 20px; }
+  .perm-sub { font-size: 11px; color: #7a9e6e; opacity: 0.5; text-align: center; padding: 0 20px; }
+  .retry-btn {
+    display: none; margin-top: 8px;
+    padding: 10px 28px;
+    background: transparent;
+    border: 2px solid #7a9e6e;
+    color: #b8d4a8;
+    font-family: serif; font-size: 13px; letter-spacing: 2px;
+    cursor: pointer; border-radius: 2px;
+  }
+
+  /* Controls */
+  .controls { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+
+  .mode-row { display: flex; gap: 8px; }
+  .mode-btn {
+    flex: 1; padding: 10px;
+    border: 2px solid #7a9e6e;
+    background: transparent;
+    color: #b8d4a8;
+    font-family: serif; font-size: 13px; letter-spacing: 2px;
+    cursor: pointer; border-radius: 2px; transition: all 0.2s;
+  }
+  .mode-btn.active {
+    background: #7a9e6e; color: #2d3a2e;
+    border-color: #b8d4a8;
+    box-shadow: 0 0 12px rgba(122,158,110,0.4);
+  }
+
+  .shutter-btn {
+    width: 100%; padding: 15px;
+    background: #b8d4a8; border: none; border-radius: 2px;
+    font-family: serif; font-size: 17px; letter-spacing: 4px;
+    color: #2d3a2e; cursor: pointer; transition: all 0.2s;
+    box-shadow: 0 4px 0 #4a6741, 0 6px 12px rgba(0,0,0,0.3);
+  }
+  .shutter-btn:disabled { background: rgba(184,212,168,0.4); cursor: not-allowed; }
+
+  .btn-row { display: flex; gap: 8px; }
+  .sec-btn {
+    flex: 1; padding: 10px;
+    border: 1px solid #7a9e6e;
+    background: transparent; color: #7a9e6e;
+    font-family: inherit; font-size: 12px;
+    cursor: pointer; border-radius: 2px; transition: all 0.2s;
+  }
+  .sec-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .sec-btn.recording { color: #ff8080; }
+
+  .status-bar {
+    text-align: center; font-family: serif;
+    font-size: 12px; color: #7a9e6e;
+    letter-spacing: 2px; min-height: 18px;
+  }
+
+  /* ── Strip panel ── */
+  .strip-panel { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+  .film-strip {
+    position: relative; width: 190px;
+    background: #4a6741;
+    border: 4px solid #2d3a2e;
+    padding: 14px 10px;
+    box-shadow: 0 0 0 2px #7a9e6e, 0 0 0 6px #4a6741, 0 0 0 8px #7a9e6e, 0 20px 60px rgba(0,0,0,0.6);
+  }
+  .film-holes {
+    position: absolute; top: 0; bottom: 0;
+    display: flex; flex-direction: column;
+    justify-content: space-around;
+    padding: 12px 0; z-index: 1;
+  }
+  .film-holes.left { left: -3px; }
+  .film-holes.right { right: -3px; }
+  .film-hole {
+    width: 8px; height: 8px;
+    background: #2d3a2e; border-radius: 1px;
+    border: 1px solid #7a9e6e; opacity: 0.6;
+  }
+  .strip-label {
+    font-family: serif; font-size: 8px; letter-spacing: 3px;
+    color: #7a9e6e; text-align: center; margin-bottom: 8px; opacity: 0.7;
+  }
+  .strip-photos { display: flex; flex-direction: column; gap: 5px; }
+  .strip-slot {
+    width: 100%; aspect-ratio: 1;
+    background: #2d3a2e;
+    border: 1px solid rgba(122,158,110,0.3);
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .strip-slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slot-empty { color: rgba(122,158,110,0.3); font-family: serif; font-size: 24px; }
+  .strip-date {
+    font-family: serif; font-size: 8px; letter-spacing: 1px;
+    color: #7a9e6e; text-align: center; margin-top: 8px; opacity: 0.6;
+  }
+
+  .strip-actions { display: flex; flex-direction: column; gap: 8px; width: 190px; }
+  .dl-btn {
+    width: 100%; padding: 11px;
+    border: 2px solid #7a9e6e;
+    background: #2d3a2e; color: #b8d4a8;
+    font-family: serif; font-size: 12px; letter-spacing: 2px;
+    cursor: pointer; border-radius: 2px; transition: all 0.2s;
+  }
+  .dl-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .retake-btn {
+    width: 100%; padding: 9px;
+    border: 1px solid rgba(122,158,110,0.4);
+    background: transparent; color: #7a9e6e;
+    font-family: inherit; font-size: 11px;
+    cursor: pointer; border-radius: 2px;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 30px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #4a6741; border: 1px solid #7a9e6e;
+    color: #b8d4a8; font-family: serif; font-size: 13px;
+    letter-spacing: 2px; padding: 12px 24px; border-radius: 2px;
+    opacity: 0; transition: all 0.3s; z-index: 1000;
+    white-space: nowrap; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @keyframes pulse { 0%{transform:scale(1.4);opacity:0} 30%{transform:scale(1);opacity:1} 80%{opacity:1} 100%{opacity:0} }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  @keyframes recPulse { 0%,100%{opacity:1} 50%{opacity:0.2} }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">VINTAGE BOOTH</div>
+</div>
+
+<div class="main-layout">
+
+  <!-- Camera panel -->
+  <div class="camera-panel">
+    <div class="camera-frame">
+      <div class="corner corner-tl"></div>
+      <div class="corner corner-tr"></div>
+      <div class="corner corner-bl"></div>
+      <div class="corner corner-br"></div>
+
+      <div class="viewfinder" id="viewfinder">
+        <video id="videoEl" autoplay playsinline muted></video>
+        <canvas id="liveCanvas"></canvas>
+        <div class="scanlines"></div>
+        <div class="vignette-overlay"></div>
+
+        <div class="shot-dots">
+          <div class="dot" id="dot0"></div>
+          <div class="dot" id="dot1"></div>
+          <div class="dot" id="dot2"></div>
+          <div class="dot" id="dot3"></div>
+        </div>
+
+        <div class="rec-badge" id="recBadge">
+          <div class="rec-dot"></div>REC
+        </div>
+
+        <div class="countdown-overlay" id="countdownOverlay">
+          <div class="countdown-num" id="countdownNum">3</div>
+        </div>
+
+        <div class="flash-overlay" id="flashOverlay"></div>
+
+        <div class="perm-screen" id="permScreen">
+          <div class="perm-icon" id="permIcon">📷</div>
+          <p class="perm-title" id="permTitle">카메라 권한 요청 중...</p>
+          <p class="perm-sub" id="permSub">브라우저 팝업에서 허용을 눌러주세요</p>
+          <button class="retry-btn" id="retryBtn" onclick="startCamera()">↺ 다시 시도</button>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="mode-row">
+          <button class="mode-btn active" id="btnColor" onclick="setMode('color')">🎨 컬러</button>
+          <button class="mode-btn" id="btnBW" onclick="setMode('bw')">◐ 흑백</button>
+        </div>
+        <button class="shutter-btn" id="shutterBtn" onclick="startShooting()" disabled>📸 촬영 시작</button>
+        <div class="btn-row">
+          <button class="sec-btn" id="recBtn" onclick="toggleRecord()" disabled>⏺ 영상 녹화</button>
+          <button class="sec-btn" onclick="resetAll()">↺ 다시 시작</button>
+        </div>
+        <div class="status-bar" id="statusBar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Strip panel -->
+  <div class="strip-panel">
+    <div class="film-strip">
+      <div class="film-holes left">
+        <div class="film-hole"></div><div class="film-hole"></div>
+        <div class="film-hole"></div><div class="film-hole"></div>
+        <div class="film-hole"></div><div class="film-hole"></div>
+        <div class="film-hole"></div><div class="film-hole"></div>
+      </div>
+      <div class="film-holes right">
+        <div class="film-hole"></div><div class="film-hole"></div>
+        <div class="film-hole"></div><div class="film-hole"></div>
+        <div class="film-hole"></div><div class="film-hole"></div>
+        <div class="film-hole"></div><div class="film-hole"></div>
+      </div>
+      <div class="strip-label">VINTAGE · BOOTH · NO.1</div>
+      <div class="strip-photos">
+        <div class="strip-slot" id="slot0"><span class="slot-empty">①</span></div>
+        <div class="strip-slot" id="slot1"><span class="slot-empty">②</span></div>
+        <div class="strip-slot" id="slot2"><span class="slot-empty">③</span></div>
+        <div class="strip-slot" id="slot3"><span class="slot-empty">④</span></div>
+      </div>
+      <div class="strip-date" id="stripDate"></div>
+    </div>
+
+    <div class="strip-actions">
+      <button class="dl-btn" id="dlPhotoBtn" onclick="downloadStrip()" disabled>⬇ 사진 저장</button>
+      <button class="dl-btn" id="dlVideoBtn" onclick="downloadVideo()" disabled>⬇ 영상 저장</button>
+      <button class="retake-btn" onclick="resetAll()">처음부터 다시 찍기</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<canvas id="captureCanvas" style="display:none"></canvas>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let stream = null;
+let mode = 'color';
+let shotCount = 0;
+let isShooting = false;
+let capturedImages = [];
+let mediaRecorder = null;
+let recordedChunks = [];
+let isRecording = false;
+let rafId = null;
+
+const video = document.getElementById('videoEl');
+const liveCanvas = document.getElementById('liveCanvas');
+const liveCtx = liveCanvas.getContext('2d');
+const captureCanvas = document.getElementById('captureCanvas');
+const captureCtx = captureCanvas.getContext('2d');
+
+// ── Filter ─────────────────────────────────────────────────────────────────
+function clamp(v) { return Math.max(0, Math.min(255, Math.round(v))); }
+
+function applyVintageFilter(ctx, w, h, colorMode) {
+  // Pixelate
+  const pixelSize = 3;
+  const tmp = document.createElement('canvas');
+  const sw = Math.floor(w / pixelSize), sh = Math.floor(h / pixelSize);
+  tmp.width = sw; tmp.height = sh;
+  const tCtx = tmp.getContext('2d');
+  tCtx.drawImage(ctx.canvas, 0, 0, sw, sh);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tmp, 0, 0, sw, sh, 0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+
+  // Color grading
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i], g = d[i+1], b = d[i+2];
+    r = Math.min(255, r * 0.82 + 22);
+    g = Math.min(255, g * 0.80 + 20);
+    b = Math.min(255, b * 0.76 + 26);
+    if (colorMode === 'bw') {
+      const lum = r * 0.299 + g * 0.587 + b * 0.114;
+      r = clamp(lum * 1.02 + 10); g = clamp(lum * 0.98 + 8); b = clamp(lum * 0.90 + 6);
+    } else {
+      r = clamp(r * 0.97 + 6); g = clamp(g * 1.04 + 4); b = clamp(b * 0.93 + 8);
+    }
+    r = clamp(((r/255-0.5)*0.95+0.5)*255);
+    g = clamp(((g/255-0.5)*0.93+0.5)*255);
+    b = clamp(((b/255-0.5)*0.93+0.5)*255);
+    const noise = (Math.random()-0.5)*16;
+    d[i] = clamp(r+noise); d[i+1] = clamp(g+noise*0.9); d[i+2] = clamp(b+noise*0.8);
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  // Vignette
+  const grad = ctx.createRadialGradient(w/2, h/2, h*0.25, w/2, h/2, h*0.75);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.42)');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+
+  // Tint
+  ctx.fillStyle = colorMode === 'color' ? 'rgba(60,80,20,0.10)' : 'rgba(60,40,10,0.10)';
+  ctx.fillRect(0, 0, w, h);
+
+  // Scratch
+  if (Math.random() < 0.3) {
+    ctx.strokeStyle = 'rgba(255,255,240,0.07)';
+    ctx.lineWidth = Math.random() < 0.5 ? 1 : 2;
+    const x = Math.random() * w;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x+(Math.random()-0.5)*30, h); ctx.stroke();
+  }
+}
+
+// ── Render loop ────────────────────────────────────────────────────────────
+function renderLoop() {
+  if (!video.videoWidth) { rafId = requestAnimationFrame(renderLoop); return; }
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const size = Math.min(vw, vh);
+  liveCanvas.width = size; liveCanvas.height = size;
+  const sx = (vw-size)/2, sy = (vh-size)/2;
+  liveCtx.save(); liveCtx.translate(size,0); liveCtx.scale(-1,1);
+  liveCtx.drawImage(video, sx, sy, size, size, 0, 0, size, size);
+  liveCtx.restore();
+  applyVintageFilter(liveCtx, size, size, mode);
+  rafId = requestAnimationFrame(renderLoop);
+}
+
+// ── Camera ─────────────────────────────────────────────────────────────────
+async function startCamera() {
+  document.getElementById('permIcon').textContent = '⏳';
+  document.getElementById('permTitle').textContent = '카메라 권한 요청 중...';
+  document.getElementById('permSub').textContent = '브라우저 팝업에서 허용을 눌러주세요';
+  document.getElementById('retryBtn').style.display = 'none';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'user', width:{ideal:1280}, height:{ideal:720} }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    document.getElementById('permScreen').style.display = 'none';
+    liveCanvas.style.display = 'block';
+    document.getElementById('shutterBtn').disabled = false;
+    document.getElementById('recBtn').disabled = false;
+    document.getElementById('statusBar').textContent = '촬영 버튼을 눌러 시작하세요';
+    const now = new Date();
+    document.getElementById('stripDate').textContent =
+      `${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')}`;
+    renderLoop();
+  } catch(e) {
+    document.getElementById('permIcon').textContent = '🚫';
+    document.getElementById('permTitle').textContent = '카메라 접근이 거부됐어요';
+    document.getElementById('permSub').textContent = '아래 버튼을 눌러 다시 시도하세요';
+    document.getElementById('retryBtn').style.display = 'inline-block';
+  }
+}
+
+// ── Capture ────────────────────────────────────────────────────────────────
+function captureFrame() {
+  if (!video.videoWidth) return null;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const size = Math.min(vw, vh);
+  captureCanvas.width = size; captureCanvas.height = size;
+  const sx = (vw-size)/2, sy = (vh-size)/2;
+  captureCtx.save(); captureCtx.translate(size,0); captureCtx.scale(-1,1);
+  captureCtx.drawImage(video, sx, sy, size, size, 0, 0, size, size);
+  captureCtx.restore();
+  applyVintageFilter(captureCtx, size, size, mode);
+  return captureCanvas.toDataURL('image/jpeg', 0.92);
+}
+
+// ── Shooting ───────────────────────────────────────────────────────────────
+async function startShooting() {
+  if (isShooting || !stream) return;
+  isShooting = true;
+  shotCount = 0;
+  capturedImages = [];
+  for (let i = 0; i < 4; i++) {
+    document.getElementById(`dot${i}`).className = 'dot';
+    document.getElementById(`slot${i}`).innerHTML = `<span class="slot-empty">${['①','②','③','④'][i]}</span>`;
+  }
+  document.getElementById('dlPhotoBtn').disabled = true;
+  document.getElementById('shutterBtn').disabled = true;
+
+  for (let i = 0; i < 4; i++) {
+    document.getElementById(`dot${i}`).className = 'dot active';
+    for (let n = 3; n >= 1; n--) {
+      await showCountdown(n);
+    }
+    await doFlash();
+    const dataUrl = captureFrame();
+    if (!dataUrl) { isShooting = false; document.getElementById('statusBar').textContent = '캡처 실패, 다시 시도하세요'; return; }
+    capturedImages.push(dataUrl);
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    document.getElementById(`slot${i}`).innerHTML = '';
+    document.getElementById(`slot${i}`).appendChild(img);
+    document.getElementById(`dot${i}`).className = 'dot done';
+    document.getElementById('statusBar').textContent = `${i+1}/4 완료${i<3?' — 다음 촬영 준비...':'!'}`;
+    if (i < 3) await sleep(700);
+  }
+  isShooting = false;
+  document.getElementById('shutterBtn').disabled = false;
+  document.getElementById('shutterBtn').textContent = '📸 다시 찍기';
+  document.getElementById('dlPhotoBtn').disabled = false;
+  showToast('네컷 완성! 사진을 저장해보세요 ✦');
+}
+
+function showCountdown(n) {
+  return new Promise(resolve => {
+    const overlay = document.getElementById('countdownOverlay');
+    const num = document.getElementById('countdownNum');
+    num.textContent = n;
+    num.style.animation = 'none'; void num.offsetWidth;
+    num.style.animation = 'pulse 0.9s ease-in-out forwards';
+    overlay.classList.add('visible');
+    setTimeout(() => { overlay.classList.remove('visible'); resolve(); }, 900);
+  });
+}
+
+function doFlash() {
+  return new Promise(resolve => {
+    const fl = document.getElementById('flashOverlay');
+    fl.classList.add('active');
+    setTimeout(() => { fl.classList.remove('active'); resolve(); }, 120);
+  });
+}
+
+// ── Download strip ─────────────────────────────────────────────────────────
+async function downloadStrip() {
+  if (capturedImages.length < 4) return;
+  const slotSize=400, gap=16, padX=48, padTop=70, padBot=50;
+  const totalW = slotSize + padX*2;
+  const totalH = slotSize*4 + gap*3 + padTop + padBot;
+  const sc = document.createElement('canvas');
+  sc.width = totalW; sc.height = totalH;
+  const sCtx = sc.getContext('2d');
+  sCtx.fillStyle = '#4a6741'; sCtx.fillRect(0,0,totalW,totalH);
+  sCtx.strokeStyle = '#7a9e6e'; sCtx.lineWidth = 6; sCtx.strokeRect(3,3,totalW-6,totalH-6);
+  sCtx.strokeStyle = '#2d3a2e'; sCtx.lineWidth = 2; sCtx.strokeRect(10,10,totalW-20,totalH-20);
+  sCtx.fillStyle = '#2d3a2e';
+  for (let i=0;i<8;i++) {
+    const y = padTop + (totalH-padTop-padBot)*(i/7);
+    sCtx.fillRect(6,y-5,12,10); sCtx.fillRect(totalW-18,y-5,12,10);
+  }
+  sCtx.fillStyle='#7a9e6e'; sCtx.font='bold 16px serif'; sCtx.textAlign='center';
+  sCtx.fillText('VINTAGE · BOOTH · NO.1', totalW/2, padTop*0.55);
+  for (let i=0;i<4;i++) {
+    const img = new Image();
+    await new Promise(r => { img.onload=r; img.src=capturedImages[i]; });
+    const y = padTop + i*(slotSize+gap);
+    sCtx.fillStyle='#1a2018'; sCtx.fillRect(padX,y,slotSize,slotSize);
+    sCtx.drawImage(img,padX,y,slotSize,slotSize);
+  }
+  const now = new Date();
+  sCtx.fillStyle='#7a9e6e'; sCtx.font='14px serif'; sCtx.textAlign='center';
+  sCtx.fillText(`${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')}`, totalW/2, totalH-20);
+  const a = document.createElement('a');
+  a.download = `vintage-booth-${Date.now()}.jpg`;
+  a.href = sc.toDataURL('image/jpeg', 0.95); a.click();
+  showToast('사진이 저장되었습니다! ✦');
+}
+
+// ── Video recording ────────────────────────────────────────────────────────
+function toggleRecord() {
+  if (isRecording) {
+    mediaRecorder.stop();
+    isRecording = false;
+    document.getElementById('recBadge').classList.remove('active');
+    document.getElementById('recBtn').textContent = '⏺ 영상 녹화';
+    document.getElementById('recBtn').classList.remove('recording');
+    showToast('녹화 완료! 영상을 저장하세요');
+  } else {
+    recordedChunks = [];
+    const cs = liveCanvas.captureStream(30);
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    mediaRecorder = new MediaRecorder(cs, { mimeType: mime });
+    mediaRecorder.ondataavailable = e => { if (e.data?.size>0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => { document.getElementById('dlVideoBtn').disabled = false; };
+    mediaRecorder.start(100);
+    isRecording = true;
+    document.getElementById('recBadge').classList.add('active');
+    document.getElementById('recBtn').textContent = '⏹ 녹화 중지';
+    document.getElementById('recBtn').classList.add('recording');
+    showToast('영상 녹화가 시작되었습니다');
+  }
+}
+
+function downloadVideo() {
+  const blob = new Blob(recordedChunks, { type:'video/webm' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=`vintage-booth-${Date.now()}.webm`; a.click();
+  URL.revokeObjectURL(url);
+  showToast('영상이 저장되었습니다! ✦');
+}
+
+// ── Reset ──────────────────────────────────────────────────────────────────
+function resetAll() {
+  if (isRecording) toggleRecord();
+  shotCount = 0; capturedImages = []; recordedChunks = [];
+  for (let i=0;i<4;i++) {
+    document.getElementById(`dot${i}`).className = 'dot';
+    document.getElementById(`slot${i}`).innerHTML = `<span class="slot-empty">${['①','②','③','④'][i]}</span>`;
+  }
+  document.getElementById('shutterBtn').disabled = !stream;
+  document.getElementById('shutterBtn').textContent = '📸 촬영 시작';
+  document.getElementById('dlPhotoBtn').disabled = true;
+  document.getElementById('dlVideoBtn').disabled = true;
+  document.getElementById('statusBar').textContent = stream ? '촬영 버튼을 눌러 시작하세요' : '';
+}
+
+// ── Mode ───────────────────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  document.getElementById('btnColor').classList.toggle('active', m==='color');
+  document.getElementById('btnBW').classList.toggle('active', m==='bw');
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── Auto start ─────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', startCamera);
+</script>
+</body>
+</html>
